@@ -108,13 +108,23 @@ def build_variant(src_path, out_dir, wght, subfamily, out_filename):
         if gname in KEEP_ORIGIN_SPACING:
             transforms[gname] = (SCALE_Y, SCALE_Y, 0.0, CELL_W)
         elif gname in LEADING_VOWELS:
-            sx = SCALE_Y
-            new_xmin = xmin * sx
-            new_xmax = xmax * sx
-            target_right = 420.0 if gname == "uni0E40" else 465.0
-            dx = target_right - new_xmax
-            if new_xmin + dx < 100.0:
-                dx = 100.0 - new_xmin
+            if gname == "uni0E40":
+                # เ is a single thin stroke: slight horizontal presence (1.05x) + gentle center-right
+                # so both เ+พ (เพ, เกม) and า+เ (มาเล่น, สาเหตุ) stay balanced
+                sx = 1.05
+                new_xmin = xmin * sx
+                new_xmax = xmax * sx
+                dx = 419.0 - new_xmax
+                if new_xmin + dx < 100.0:
+                    dx = 100.0 - new_xmin
+            else:
+                sx = SCALE_Y
+                new_xmin = xmin * sx
+                new_xmax = xmax * sx
+                target_right = 475.0 if gname == "uni0E44" else 465.0
+                dx = target_right - new_xmax
+                if new_xmin + dx < 100.0:
+                    dx = 100.0 - new_xmin
             transforms[gname] = (sx, SCALE_Y, dx, CELL_W)
         elif gname in TRAILING_VOWELS:
             sx = SCALE_Y
@@ -124,15 +134,22 @@ def build_variant(src_path, out_dir, wght, subfamily, out_filename):
             transforms[gname] = (sx, SCALE_Y, dx, CELL_W)
         else:
             scaled_bw = bw * SCALE_Y
-            if scaled_bw > 530.0:
-                target_bw = 530.0 if bw > 680 else 510.0
-                sx = target_bw / bw
+            if bw > 680:
+                # Extra-wide Thai consonants (ฌ ญ ฒ ณ etc.): 548/600 (L=26, R=26 -> 52u gap on ญญ/ณณ)
+                # with 0.88x height so aspect ratio stays natural (~0.80x) without feeling squished or tight
+                sx = 548.0 / bw
+                sy = 0.88
+            elif scaled_bw > 535.0:
+                # Moderately wide glyphs (พ ฟ ฬ, Thai digits)
+                sx = 535.0 / bw
+                sy = SCALE_Y
             else:
                 sx = SCALE_Y
+                sy = SCALE_Y
             new_xmin = xmin * sx
             new_bw = bw * sx
             dx = (CELL_W - new_bw) / 2.0 - new_xmin
-            transforms[gname] = (sx, SCALE_Y, dx, CELL_W)
+            transforms[gname] = (sx, sy, dx, CELL_W)
 
     orig_font = instantiateVariableFont(TTFont(src_path), {"wght": wght})
     orig_glyph_set = orig_font.getGlyphSet()
