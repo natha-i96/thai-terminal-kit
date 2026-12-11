@@ -11,6 +11,7 @@
 param(
     [switch]$SkipTerminalConfig,
     [switch]$SkipPowerShellProfile,
+    [switch]$SkipEnvAndGit,
     [int]$FontSize = 12,
     [string]$CellHeight = "1.45"
 )
@@ -27,7 +28,7 @@ $cleanupTemp = $null
 $rootDir = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "fonts\AnuphanTerminal"))) {
     $PSScriptRoot
 } else {
-    Write-Host "[1/4] Downloading thai-terminal-kit from GitHub..." -ForegroundColor Yellow
+    Write-Host "[1/5] Downloading thai-terminal-kit from GitHub..." -ForegroundColor Yellow
     $tempBase = Join-Path $env:TEMP ("thai-terminal-kit-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $tempBase | Out-Null
     $zipPath = Join-Path $tempBase "kit.zip"
@@ -39,7 +40,7 @@ $rootDir = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "fonts\Anu
 
 try {
     # 2. Install fonts per-user (no Admin needed)
-    Write-Host "[2/4] Installing fonts (per-user)..." -ForegroundColor Yellow
+    Write-Host "[2/5] Installing fonts (per-user)..." -ForegroundColor Yellow
     $destDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts"
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 
@@ -98,7 +99,7 @@ public class ThaiTermFontApi {
 
     # 3. Configure Windows Terminal settings.json
     if (-not $SkipTerminalConfig) {
-        Write-Host "[3/4] Configuring Windows Terminal..." -ForegroundColor Yellow
+        Write-Host "[3/5] Configuring Windows Terminal..." -ForegroundColor Yellow
         $wtCandidates = @(
             "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json",
             "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json",
@@ -145,12 +146,12 @@ public class ThaiTermFontApi {
             Write-Host "      Windows Terminal settings.json not found (skipped). Set font manually to: Geist Mono, Anuphan Terminal" -ForegroundColor DarkYellow
         }
     } else {
-        Write-Host "[3/4] Skipping Windows Terminal config (-SkipTerminalConfig)." -ForegroundColor Gray
+        Write-Host "[3/5] Skipping Windows Terminal config (-SkipTerminalConfig)." -ForegroundColor Gray
     }
 
     # 4. Configure PowerShell UTF-8 profile (idempotent)
     if (-not $SkipPowerShellProfile) {
-        Write-Host "[4/4] Configuring PowerShell UTF-8 profile..." -ForegroundColor Yellow
+        Write-Host "[4/5] Configuring PowerShell UTF-8 profile..." -ForegroundColor Yellow
 
         $profileTargets = @($PROFILE.CurrentUserCurrentHost)
         if ($PSVersionTable.PSVersion.Major -lt 7 -and (Get-Command pwsh -ErrorAction SilentlyContinue)) {
@@ -175,6 +176,10 @@ try {
     [Console]::OutputEncoding = `$utf8NoBom
     `$OutputEncoding           = `$utf8NoBom
 } catch {}
+`$PSDefaultParameterValues['Out-File:Encoding']    = 'utf8'
+`$PSDefaultParameterValues['Set-Content:Encoding'] = 'utf8'
+`$PSDefaultParameterValues['Add-Content:Encoding'] = 'utf8'
+`$PSDefaultParameterValues['Export-Csv:Encoding']  = 'utf8'
 $editorLine
 $endMarker
 "@
@@ -208,7 +213,33 @@ $endMarker
             }
         }
     } else {
-        Write-Host "[4/4] Skipping PowerShell profile (-SkipPowerShellProfile)." -ForegroundColor Gray
+        Write-Host "[4/5] Skipping PowerShell profile (-SkipPowerShellProfile)." -ForegroundColor Gray
+    }
+
+    # 5. Configure Git UTF-8 and persistent User Environment Variables for CLI/Agent subprocesses
+    if (-not $SkipEnvAndGit) {
+        Write-Host "[5/5] Configuring Git UTF-8 & User environment variables..." -ForegroundColor Yellow
+        if (Get-Command git -ErrorAction SilentlyContinue) {
+            & git config --global core.quotepath false
+            & git config --global i18n.commitEncoding utf-8
+            & git config --global i18n.logOutputEncoding utf-8
+            Write-Host "      Git UTF-8 configured (core.quotepath=false, commit/log=utf-8)." -ForegroundColor Green
+        } else {
+            Write-Host "      git not found (skipped git config)." -ForegroundColor Gray
+        }
+
+        if (-not [Environment]::GetEnvironmentVariable("PYTHONUTF8", "User")) {
+            [Environment]::SetEnvironmentVariable("PYTHONUTF8", "1", "User")
+        }
+        if (-not [Environment]::GetEnvironmentVariable("LESSCHARSET", "User")) {
+            [Environment]::SetEnvironmentVariable("LESSCHARSET", "utf-8", "User")
+        }
+        if ((Get-Command code -ErrorAction SilentlyContinue) -and -not [Environment]::GetEnvironmentVariable("EDITOR", "User")) {
+            [Environment]::SetEnvironmentVariable("EDITOR", "code --wait", "User")
+        }
+        Write-Host "      User Env configured (PYTHONUTF8=1, LESSCHARSET=utf-8)." -ForegroundColor Green
+    } else {
+        Write-Host "[5/5] Skipping Git & User Env config (-SkipEnvAndGit)." -ForegroundColor Gray
     }
 
     Write-Host ""

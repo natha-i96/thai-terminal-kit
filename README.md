@@ -7,7 +7,8 @@
 - **แก้ `ญี่ปุ่น / ปฏิรูป / กตัญญู` ซ้อนติดกัน:** บีบเฉพาะอักษรไทยตัวกว้างพิเศษ (`ญ ณ ฒ ฌ พ ฟ ฬ`) ให้พอดีช่อง `600` หน่วย พร้อมขยับจุดยึดสระ/วรรณยุกต์ (`GPOS` anchors) ตามครบทุกตัว
 - **แก้ `เพ / ไป / อะไร / งะงำ` ห่างผิดปกติ:** ปรับตำแหน่งสระหน้า (`เ โ ใ ไ`) และสระหลัง (`ะ า ๅ`) ให้สมดุลในช่อง Monospace
 - **แก้ `ำ` (`กำ ทำ จำกัด น้ำ`) ทำให้เคอร์เซอร์เบี้ยว:** ใช้โหมด `"compatibility.textMeasurement": "wcswidth"` ให้ Windows Terminal นับ `พยัญชนะ + ำ` = 2 ช่องตรงกับ TUI/CLI ควบคู่กับการจูน glyph `ำ` ในฟอนต์ให้วงกลม `ํ` เกาะบนไหล่พยัญชนะตัวหน้าพอดี
-- **แก้สระบน-ล่างโดนตัด + Encoding พัง:** ตั้ง `"cellHeight": "1.45"`, `"padding": "8, 10, 8, 10"` และบังคับ UTF-8 (`chcp 65001`) ใน PowerShell `$PROFILE` อัตโนมัติ
+- **แก้สระบน-ล่างโดนตัด + Encoding พัง:** ตั้ง `"cellHeight": "1.45"`, `"padding": "8, 10, 8, 10"` และบังคับ UTF-8 (`chcp 65001` + ค่าเริ่มต้น UTF-8 สำหรับ `Out-File`/`Set-Content`) ใน PowerShell `$PROFILE` อัตโนมัติ
+- **พร้อมทำงานกับ Agent / Git / Python / Pager:** ตั้ง `git core.quotepath=false` (แสดงชื่อไฟล์ภาษาไทยตรงๆ ไม่เป็น `\340\270...`), `i18n.*Encoding=utf-8`, และ User Env (`PYTHONUTF8=1`, `LESSCHARSET=utf-8`, `EDITOR=code --wait`) สำหรับทุก subprocess
 
 ---
 
@@ -38,7 +39,8 @@ cd thai-terminal-kit
 ```powershell
 .\install.ps1 -FontSize 13 -CellHeight "1.5"       # ปรับขนาดฟอนต์ / ระยะบรรทัด
 .\install.ps1 -SkipTerminalConfig                  # ลงแค่ฟอนต์ + PowerShell UTF-8
-.\install.ps1 -SkipPowerShellProfile               # ลงแค่ฟอนต์ + Windows Terminal
+.\install.ps1 -SkipPowerShellProfile               # ลงแค่ฟอนต์ + Windows Terminal + Git/Env
+.\install.ps1 -SkipEnvAndGit                       # ไม่แก้ git global config และ User Env
 ```
 
 ---
