@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Install Geist Mono + Anuphan Terminal fonts and configure Windows Terminal + PowerShell UTF-8 for Thai CLI/TUI usage.
+    Thai Terminal Kit v2.0 installer: Geist Mono + Anuphan Terminal fonts, Windows Terminal, VS Code / Cursor, PowerShell UTF-8, Git UTF-8, and User Env.
 .DESCRIPTION
     Per-user installation (no Administrator privileges required).
     Supports running locally (.\install.ps1) or directly via:
@@ -12,14 +12,27 @@ param(
     [switch]$SkipTerminalConfig,
     [switch]$SkipPowerShellProfile,
     [switch]$SkipEnvAndGit,
+    [switch]$SkipIdeConfig,
+    [switch]$FixVSCodeGpu,
     [int]$FontSize = 12,
     [string]$CellHeight = "1.45"
 )
 
 $ErrorActionPreference = 'Stop'
 
+function ConvertFrom-JsoncSafe {
+    param([string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        return ([PSCustomObject]@{})
+    }
+    # Strip full-line // comments and trailing commas before } or ]
+    $noLineComments = ($Text -split "`r?`n" | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
+    $noTrailingCommas = [regex]::Replace($noLineComments, ',(\s*[\}\]])', '$1')
+    return ($noTrailingCommas | ConvertFrom-Json)
+}
+
 Write-Host ""
-Write-Host "=== Thai Terminal Kit Installer ===" -ForegroundColor Cyan
+Write-Host "=== Thai Terminal Kit Installer (v2.0) ===" -ForegroundColor Cyan
 Write-Host "Fonts: Geist Mono + Anuphan Terminal (SIL OFL 1.1)" -ForegroundColor Gray
 Write-Host ""
 
@@ -28,7 +41,7 @@ $cleanupTemp = $null
 $rootDir = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "fonts\AnuphanTerminal"))) {
     $PSScriptRoot
 } else {
-    Write-Host "[1/5] Downloading thai-terminal-kit from GitHub..." -ForegroundColor Yellow
+    Write-Host "[1/6] Downloading thai-terminal-kit from GitHub..." -ForegroundColor Yellow
     $tempBase = Join-Path $env:TEMP ("thai-terminal-kit-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $tempBase | Out-Null
     $zipPath = Join-Path $tempBase "kit.zip"
@@ -40,7 +53,7 @@ $rootDir = if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "fonts\Anu
 
 try {
     # 2. Install fonts per-user (no Admin needed)
-    Write-Host "[2/5] Installing fonts (per-user)..." -ForegroundColor Yellow
+    Write-Host "[2/6] Installing fonts (per-user)..." -ForegroundColor Yellow
     $destDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts"
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 
@@ -99,7 +112,7 @@ public class ThaiTermFontApi {
 
     # 3. Configure Windows Terminal settings.json
     if (-not $SkipTerminalConfig) {
-        Write-Host "[3/5] Configuring Windows Terminal..." -ForegroundColor Yellow
+        Write-Host "[3/6] Configuring Windows Terminal..." -ForegroundColor Yellow
         $wtCandidates = @(
             "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json",
             "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe\LocalState\settings.json",
@@ -115,9 +128,7 @@ public class ThaiTermFontApi {
             }
 
             $raw = Get-Content -LiteralPath $wtPath -Raw -Encoding UTF8
-            # Strip simple full-line // comments if present before parsing
-            $cleanJson = ($raw -split "`r?`n" | Where-Object { $_ -notmatch '^\s*//' }) -join "`n"
-            $cfg = $cleanJson | ConvertFrom-Json
+            $cfg = ConvertFrom-JsoncSafe -Text $raw
 
             $cfg | Add-Member -NotePropertyName "compatibility.textMeasurement" -NotePropertyValue "wcswidth" -Force
 
@@ -146,12 +157,12 @@ public class ThaiTermFontApi {
             Write-Host "      Windows Terminal settings.json not found (skipped). Set font manually to: Geist Mono, Anuphan Terminal" -ForegroundColor DarkYellow
         }
     } else {
-        Write-Host "[3/5] Skipping Windows Terminal config (-SkipTerminalConfig)." -ForegroundColor Gray
+        Write-Host "[3/6] Skipping Windows Terminal config (-SkipTerminalConfig)." -ForegroundColor Gray
     }
 
     # 4. Configure PowerShell UTF-8 profile (idempotent)
     if (-not $SkipPowerShellProfile) {
-        Write-Host "[4/5] Configuring PowerShell UTF-8 profile..." -ForegroundColor Yellow
+        Write-Host "[4/6] Configuring PowerShell UTF-8 profile..." -ForegroundColor Yellow
 
         $profileTargets = @($PROFILE.CurrentUserCurrentHost)
         if ($PSVersionTable.PSVersion.Major -lt 7 -and (Get-Command pwsh -ErrorAction SilentlyContinue)) {
@@ -213,12 +224,12 @@ $endMarker
             }
         }
     } else {
-        Write-Host "[4/5] Skipping PowerShell profile (-SkipPowerShellProfile)." -ForegroundColor Gray
+        Write-Host "[4/6] Skipping PowerShell profile (-SkipPowerShellProfile)." -ForegroundColor Gray
     }
 
     # 5. Configure Git UTF-8 and persistent User Environment Variables for CLI/Agent subprocesses
     if (-not $SkipEnvAndGit) {
-        Write-Host "[5/5] Configuring Git UTF-8 & User environment variables..." -ForegroundColor Yellow
+        Write-Host "[5/6] Configuring Git UTF-8 & User environment variables..." -ForegroundColor Yellow
         if (Get-Command git -ErrorAction SilentlyContinue) {
             & git config --global core.quotepath false
             & git config --global i18n.commitEncoding utf-8
@@ -234,16 +245,71 @@ $endMarker
         if (-not [Environment]::GetEnvironmentVariable("LESSCHARSET", "User")) {
             [Environment]::SetEnvironmentVariable("LESSCHARSET", "utf-8", "User")
         }
+        if (-not [Environment]::GetEnvironmentVariable("LANG", "User")) {
+            [Environment]::SetEnvironmentVariable("LANG", "en_US.UTF-8", "User")
+        }
         if ((Get-Command code -ErrorAction SilentlyContinue) -and -not [Environment]::GetEnvironmentVariable("EDITOR", "User")) {
             [Environment]::SetEnvironmentVariable("EDITOR", "code --wait", "User")
         }
-        Write-Host "      User Env configured (PYTHONUTF8=1, LESSCHARSET=utf-8)." -ForegroundColor Green
+        Write-Host "      User Env configured (PYTHONUTF8=1, LESSCHARSET=utf-8, LANG=en_US.UTF-8)." -ForegroundColor Green
     } else {
-        Write-Host "[5/5] Skipping Git & User Env config (-SkipEnvAndGit)." -ForegroundColor Gray
+        Write-Host "[5/6] Skipping Git & User Env config (-SkipEnvAndGit)." -ForegroundColor Gray
+    }
+
+    # 6. Configure VS Code & Cursor Integrated Terminal
+    if (-not $SkipIdeConfig) {
+        Write-Host "[6/6] Configuring VS Code / Cursor integrated terminal..." -ForegroundColor Yellow
+        $ideTargets = @(
+            @{ name = "VS Code"; dir = "$env:APPDATA\Code\User";   detectCmd = "code" },
+            @{ name = "Cursor";  dir = "$env:APPDATA\Cursor\User"; detectCmd = "cursor" }
+        )
+        $ideUpdated = $false
+        $lhNum = [double]$CellHeight
+        foreach ($ide in $ideTargets) {
+            $settingsPath = Join-Path $ide.dir "settings.json"
+            $present = (Test-Path $settingsPath) -or (Test-Path $ide.dir) -or (Get-Command $ide.detectCmd -ErrorAction SilentlyContinue)
+            if (-not $present) { continue }
+
+            try {
+                if (-not (Test-Path $ide.dir)) {
+                    New-Item -ItemType Directory -Force -Path $ide.dir | Out-Null
+                }
+                if (Test-Path $settingsPath) {
+                    $bak = "$settingsPath.thai-kit.bak"
+                    if (-not (Test-Path $bak)) { Copy-Item -LiteralPath $settingsPath -Destination $bak -Force }
+                    $raw = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8
+                    $obj = ConvertFrom-JsoncSafe -Text $raw
+                } else {
+                    $obj = [PSCustomObject]@{}
+                }
+
+                $obj | Add-Member -NotePropertyName "terminal.integrated.fontFamily" -NotePropertyValue "'Geist Mono', 'Anuphan Terminal'" -Force
+                $obj | Add-Member -NotePropertyName "terminal.integrated.fontSize"   -NotePropertyValue $FontSize -Force
+                $obj | Add-Member -NotePropertyName "terminal.integrated.lineHeight" -NotePropertyValue $lhNum -Force
+                if ($FixVSCodeGpu) {
+                    $obj | Add-Member -NotePropertyName "terminal.integrated.gpuAcceleration" -NotePropertyValue "off" -Force
+                }
+
+                $outJson = $obj | ConvertTo-Json -Depth 20
+                [System.IO.File]::WriteAllText($settingsPath, $outJson, [System.Text.UTF8Encoding]::new($false))
+                Write-Host "      Updated $($ide.name): $settingsPath" -ForegroundColor Green
+                $ideUpdated = $true
+            } catch {
+                Write-Host "      Skipped $($ide.name) (custom JSONC syntax). Add manually to $($settingsPath):" -ForegroundColor DarkYellow
+                Write-Host '        "terminal.integrated.fontFamily": "''Geist Mono'', ''Anuphan Terminal''",' -ForegroundColor Gray
+                Write-Host "        `"terminal.integrated.lineHeight`": $lhNum" -ForegroundColor Gray
+            }
+        }
+        if (-not $ideUpdated) {
+            Write-Host "      VS Code / Cursor not detected (skipped)." -ForegroundColor Gray
+        }
+    } else {
+        Write-Host "[6/6] Skipping VS Code / Cursor config (-SkipIdeConfig)." -ForegroundColor Gray
     }
 
     Write-Host ""
-    Write-Host "Done! Please close and reopen Windows Terminal to apply the new fonts & settings." -ForegroundColor Cyan
+    Write-Host "Done! Close and reopen Windows Terminal / VS Code to apply all changes." -ForegroundColor Cyan
+    Write-Host "Tip: Run .\doctor.ps1 anytime to verify Thai terminal health." -ForegroundColor Gray
     Write-Host ""
 } finally {
     if ($cleanupTemp -and (Test-Path $cleanupTemp)) {
